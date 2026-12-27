@@ -16,6 +16,8 @@ export const dashboardScript = `
     { key: '/responses', desc: 'OpenAI Responses API (native passthrough)' },
     { key: '/chat/completions', desc: 'OpenAI Chat Completions API' },
     { key: '/v1/decisions', desc: 'OpenAI Decisions API: predicate / choice / score answers, no text output' },
+    { key: '/v1/images/generations', desc: 'Image generation and edits (raw passthrough, body and content type forwarded unchanged)' },
+    { key: '/v1/systemone', desc: 'System One decisions (raw passthrough)' },
     { key: '/embeddings', desc: 'OpenAI Embeddings API (input must be an array; the proxy wraps strings)' }
   ];
 
@@ -149,6 +151,8 @@ export const dashboardScript = `
     if (key === '/chat/completions') return { method: 'POST', path: '/v1/chat/completions', headers: [], body: { model: m.id, messages: msgs, max_tokens: 100 }, id: 'chat' };
     if (key === '/embeddings') return { method: 'POST', path: '/v1/embeddings', headers: [], body: { model: m.id, input: ['hello world'] }, id: 'embeddings' };
     if (key === '/v1/decisions') return { method: 'POST', path: '/v1/decisions', headers: [], body: { model: 'gpt-6-luna', input: 'I was charged twice.', questions: [{ type: 'predicate', name: 'billing', instructions: 'Is this a billing issue?' }] }, id: 'decisions' };
+    if (key === '/v1/images/generations') return { method: 'POST', path: '/v1/images/generations', headers: [], body: { model: m.id, prompt: 'A small red cube on a white table' }, id: 'images' };
+    if (key === '/v1/systemone') return { method: 'POST', path: '/v1/systemone', headers: [], body: { model: m.id, input: 'I was charged twice.' }, id: 'systemone' };
     return null;
   }
 
@@ -261,7 +265,7 @@ export const dashboardScript = `
 
     html += '<h2 class="section">Which endpoint should I use?</h2>';
     html += '<table class="tbl"><thead><tr><th>I use...</th><th>Call</th><th>Models</th></tr></thead><tbody>';
-    html += '<tr><td>Claude Code, Claude Desktop, Anthropic SDK</td><td class="mono"><span class="method post">POST</span>/v1/messages</td><td>claude-* (native); others translated</td></tr>';
+    html += '<tr><td>Claude Code, Claude Desktop, Anthropic SDK</td><td class="mono"><span class="method post">POST</span>/v1/messages</td><td>claude-* (native passthrough)</td></tr>';
     html += '<tr><td>OpenAI SDK, Cursor, Continue</td><td class="mono"><span class="method post">POST</span>/v1/chat/completions</td><td>Claude, Gemini, Kimi, Azure OpenAI</td></tr>';
     html += '<tr><td>OpenAI Responses SDK</td><td class="mono"><span class="method post">POST</span>/v1/responses</td><td>GPT-5/6, Grok, Mai</td></tr>';
     html += '<tr><td>Classification and routing</td><td class="mono"><span class="method post">POST</span>/v1/decisions</td><td>gpt-6-luna</td></tr>';
@@ -319,7 +323,7 @@ export const dashboardScript = `
     html += '<div class="callout warn"><b>Send makes a real request</b> and uses Copilot credits. The default payloads are tiny. Edit the body to try other models or options.</div>';
     html += '<h2 class="section">Endpoints</h2><table class="tbl"><thead><tr><th>Endpoint</th><th>Description</th></tr></thead><tbody>';
     html += '<tr><td class="mono"><span class="method post">POST</span>/v1/chat/completions</td><td>OpenAI Chat Completions</td></tr>';
-    html += '<tr><td class="mono"><span class="method post">POST</span>/v1/messages</td><td>Anthropic Messages (Claude native; others translated)</td></tr>';
+    html += '<tr><td class="mono"><span class="method post">POST</span>/v1/messages</td><td>Anthropic Messages (Claude only, native passthrough)</td></tr>';
     html += '<tr><td class="mono"><span class="method post">POST</span>/v1/messages/count_tokens</td><td>Token estimate for an Anthropic request</td></tr>';
     html += '<tr><td class="mono"><span class="method post">POST</span>/v1/responses</td><td>OpenAI Responses (GPT, Grok, Mai)</td></tr>';
     html += '<tr><td class="mono"><span class="method post">POST</span>/v1/decisions</td><td>OpenAI Decisions (gpt-6-luna mapped to gpt-6-luna-decisions)</td></tr>';
@@ -452,7 +456,7 @@ export const dashboardScript = `
     var html = '<p class="lead">Copy-paste setups for common clients. The API key is never checked, so any value works.</p>';
     html += '<h2 class="section">Claude Code</h2><div class="grid-2"><div>';
     html += '<p class="lead">Add to <code>.claude/settings.json</code>. Model names are the newest Claude models found on your account.</p>' + codeBlock(ccConfig);
-    html += '</div><div><p class="lead">Or let the proxy build the command for you:</p>' + codeBlock('node dist/main.js start --claude-code') + '<p class="note">It prompts for a main and a small model, then copies a ready-to-run <code>claude</code> command to the clipboard.</p></div></div>';
+    html += '</div><div><p class="lead">Or let the proxy build the command for you:</p>' + codeBlock('node dist/main.mjs start --claude-code') + '<p class="note">It prompts for a main and a small model, then copies a ready-to-run <code>claude</code> command to the clipboard.</p></div></div>';
 
     html += '<h2 class="section">Claude Desktop</h2>';
     html += '<p class="lead">Claude Desktop can use this proxy as a third-party inference gateway, without signing in to Anthropic.</p>';

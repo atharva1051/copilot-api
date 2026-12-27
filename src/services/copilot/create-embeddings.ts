@@ -1,18 +1,18 @@
-import { copilotHeaders, copilotBaseUrl } from "~/lib/api-config"
+import { copilotHeaders } from "~/lib/api-config"
 import { HTTPError } from "~/lib/error"
 import { state } from "~/lib/state"
 
-export const createEmbeddings = async (payload: EmbeddingRequest) => {
-  if (!state.copilotToken) throw new Error("Copilot token not found")
+import { fetchCopilot } from "./fetch-copilot"
 
-  const response = await fetch(`${copilotBaseUrl(state)}/embeddings`, {
+export const createEmbeddings = async (payload: EmbeddingRequest) => {
+  const response = await fetchCopilot("/embeddings", () => ({
     method: "POST",
     headers: copilotHeaders(state),
     body: JSON.stringify({
       ...payload,
       input: Array.isArray(payload.input) ? payload.input : [payload.input],
     }),
-  })
+  }))
 
   if (!response.ok) throw new HTTPError("Failed to create embeddings", response)
 

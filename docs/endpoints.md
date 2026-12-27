@@ -5,10 +5,13 @@ Base URL: `http://localhost:4141` (or wherever the proxy runs). API key: any val
 | Method | Path | Purpose | Upstream |
 | --- | --- | --- | --- |
 | POST | `/v1/chat/completions` | OpenAI Chat Completions | `/chat/completions` |
-| POST | `/v1/messages` | Anthropic Messages | `/v1/messages` (Claude) or translated to `/chat/completions` |
+| POST | `/v1/messages` | Anthropic Messages | `/v1/messages` (Claude only) |
 | POST | `/v1/messages/count_tokens` | Token estimate for an Anthropic request | local |
 | POST | `/v1/responses` | OpenAI Responses | `/responses` |
 | POST | `/v1/decisions` | OpenAI Decisions (typed answers) | `/v1/decisions` |
+| POST | `/v1/systemone` | System One decisions (`microsoft-decision-1-1`), raw passthrough | `/v1/systemone` |
+| POST | `/v1/images/generations` | Image generation (`gpt-image-2.5-flare`), raw passthrough | `/v1/images/generations` |
+| POST | `/v1/images/edits` | Image edits (JSON or multipart), raw passthrough | `/v1/images/edits` |
 | POST | `/v1/embeddings` | Embeddings | `/embeddings` |
 | GET | `/v1/models` | Model list with Copilot metadata | cached from `/models` |
 | GET | `/usage` | Copilot quota and entitlement | GitHub `/copilot_internal/user` |
@@ -44,8 +47,10 @@ curl http://localhost:4141/v1/messages \
 ```
 
 - **Claude models** (`supported_endpoints` includes `/v1/messages`): forwarded natively. Streaming, tool use and thinking pass through unchanged. The reply carries an extra `copilot_usage` block (token counts, cost per batch, `total_nano_aiu`). `anthropic-version` and `anthropic-beta` request headers are forwarded.
-- **Other models** (Gemini, Kimi, Azure OpenAI): translated to chat completions and back, including streaming (`src/routes/messages/*`).
-- `POST /v1/messages/count_tokens` returns `{"input_tokens": n}` from a local tokenizer estimate.
+- **Other models** (Gemini, Kimi, Azure OpenAI): 400 `invalid_request_error`. There is no translation layer; use `/v1/chat/completions`.
+- Dated ids and `-latest` aliases (`claude-sonnet-4-5-20250929`) are mapped to the Copilot id. Upstream `request-id`, `retry-after` and rate-limit headers are forwarded.
+- Errors use Anthropic's shape: `{"type":"error","error":{"type":"rate_limit_error","message":"..."}}` (also on the OpenAI routes; `error.message` is unchanged).
+- `POST /v1/messages/count_tokens` returns `{"input_tokens": n}`. It asks Copilot `/v1/messages/count_tokens` first and falls back to a character-based estimate when that fails.
 
 ## POST /v1/responses
 
@@ -84,6 +89,10 @@ curl http://localhost:4141/v1/decisions \
 - The Copilot model id is `gpt-6-luna-decisions`. The proxy maps `gpt-6-luna` to it, so OpenAI SDK code works unchanged. Sending `gpt-6-luna` straight to the upstream returns `model_not_supported`.
 - `questions` is required. Without it the upstream returns a plain-text `Bad Request`.
 - Verified on the live instance: text input with `choice`, `predicate` and `score`. Not tested: image input, JSON input, conversation history, prompt caching, 400 questions.
+
+## POST /v1/systemone, /v1/images/generations, /v1/images/edits
+
+Raw passthrough routes (`src/routes/raw-passthrough.ts`). The body and `Content-Type` are forwarded unchanged, so multipart uploads for `/v1/images/edits` work. For JSON bodies the proxy checks that `model` declares the endpoint and returns a 400 otherwise; multipart bodies are not inspected. The proxy does not translate or validate payloads: request shapes follow the upstream. These routes were added after the 2026-12-02 audit and have only been type-checked; they are not yet verified against the live upstream.
 
 ## POST /v1/embeddings
 

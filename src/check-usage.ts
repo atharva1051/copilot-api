@@ -1,7 +1,7 @@
 import { defineCommand } from "citty"
 import consola from "consola"
 
-import { applyHost, hostArg } from "./lib/host"
+import { hostArg, setupHost } from "./lib/host"
 import { ensurePaths } from "./lib/paths"
 import { setupGitHubToken } from "./lib/token"
 import {
@@ -16,7 +16,7 @@ export const checkUsage = defineCommand({
   },
   args: { ...hostArg },
   async run({ args }) {
-    applyHost(args.host)
+    await setupHost(args.host)
     await ensurePaths()
     await setupGitHubToken()
     try {

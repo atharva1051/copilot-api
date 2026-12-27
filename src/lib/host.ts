@@ -1,3 +1,7 @@
+import consola from "consola"
+import fs from "node:fs/promises"
+
+import { ensurePaths, lastHostPath } from "./paths"
 import { state } from "./state"
 
 export const DEFAULT_HOST = "github.com"
@@ -57,6 +61,60 @@ export function applyHost(input?: string): ResolvedHost {
   state.githubBaseUrl = resolved.webUrl
   state.githubApiBaseUrl = resolved.apiUrl
   state.copilotFallbackUrl = resolved.copilotApiUrl
+  return resolved
+}
+
+async function readLastHost(): Promise<string | undefined> {
+  try {
+    return (await fs.readFile(lastHostPath(), "utf8")).trim() || undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function promptForHost(): Promise<string> {
+  const type = await consola.prompt("Select GitHub deployment type", {
+    type: "select",
+    options: [
+      { label: "GitHub.com", value: "github.com", hint: "Public" },
+      {
+        label: "GitHub Enterprise",
+        value: "enterprise",
+        hint: "Data residency (*.ghe.com) or self-hosted",
+      },
+    ],
+    cancel: "reject",
+  })
+  if (type === "github.com") return DEFAULT_HOST
+
+  const url = await consola.prompt(
+    "Enter your GitHub Enterprise URL or domain (e.g. company.ghe.com)",
+    { type: "text", cancel: "reject" },
+  )
+  normalizeHost(url)
+  return url
+}
+
+/**
+ * Resolve host from --host, $GITHUB_HOST, last used host, then an
+ * interactive prompt (TTY only); falls back to github.com.
+ */
+export async function setupHost(
+  input?: string,
+  options: { prompt?: boolean } = {},
+): Promise<ResolvedHost> {
+  let chosen = input || process.env.GITHUB_HOST
+  if (!chosen) {
+    chosen = await readLastHost()
+    if (!chosen && options.prompt !== false && process.stdin.isTTY) {
+      chosen = await promptForHost()
+    }
+  }
+  const resolved = applyHost(chosen)
+  if (options.prompt !== false) {
+    await ensurePaths()
+    await fs.writeFile(lastHostPath(), resolved.host)
+  }
   return resolved
 }
 

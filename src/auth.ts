@@ -3,7 +3,7 @@
 import { defineCommand } from "citty"
 import consola from "consola"
 
-import { applyHost, hostArg } from "./lib/host"
+import { hostArg, setupHost } from "./lib/host"
 import { ensurePaths, githubTokenPath } from "./lib/paths"
 import { state } from "./lib/state"
 import { setupGitHubToken } from "./lib/token"
@@ -20,7 +20,7 @@ export async function runAuth(options: RunAuthOptions): Promise<void> {
     consola.info("Verbose logging enabled")
   }
 
-  const { host } = applyHost(options.host)
+  const { host } = await setupHost(options.host)
   consola.info(`Using GitHub host ${host}`)
   state.showToken = options.showToken
 

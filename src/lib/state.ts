@@ -3,6 +3,8 @@ import type { ModelsResponse } from "~/services/copilot/get-models"
 export interface State {
   githubToken?: string
   copilotToken?: string
+  /** Epoch milliseconds at which the Copilot token expires. */
+  copilotTokenExpiresAt?: number
   copilotApiBaseUrl?: string
 
   githubHost: string

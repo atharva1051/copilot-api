@@ -1,10 +1,36 @@
 import type { Context } from "hono"
 
-import { copilotBaseUrl, copilotHeaders } from "~/lib/api-config"
+import { copilotHeaders } from "~/lib/api-config"
 import { HTTPError } from "~/lib/error"
 import { state } from "~/lib/state"
 
+import { fetchCopilot } from "./fetch-copilot"
+
 const FORWARDED_HEADERS = ["anthropic-version", "anthropic-beta"]
+
+const RESPONSE_HEADERS = new Set(["request-id", "retry-after", "x-request-id"])
+const RESPONSE_HEADER_PREFIXES = ["anthropic-ratelimit-", "x-ratelimit-"]
+
+const normalizeModelId = (id: string) =>
+  id
+    .toLowerCase()
+    .replace(/-latest$/, "")
+    .replace(/-\d{8}$/, "")
+    .replaceAll(".", "-")
+
+/**
+ * Maps dated IDs and `-latest` aliases that Claude clients send
+ * (e.g. `claude-sonnet-4-5-20250929`) to the ID Copilot knows
+ * (e.g. `claude-sonnet-4.5`). Unknown IDs are returned unchanged.
+ */
+export const resolveClaudeModelId = (modelId: string): string => {
+  const models = state.models?.data
+  if (!models || models.some((model) => model.id === modelId)) return modelId
+  const wanted = normalizeModelId(modelId)
+  return (
+    models.find((model) => normalizeModelId(model.id) === wanted)?.id ?? modelId
+  )
+}
 
 export const modelSupportsEndpoint = (
   modelId: string | undefined,
@@ -48,25 +74,25 @@ export const forwardToCopilot = async (
     messages?: unknown
     input?: unknown
   }
-  if (!state.copilotToken) throw new Error("Copilot token not found")
-
-  const headers: Record<string, string> = {
-    ...copilotHeaders(state),
-    "X-Initiator":
-      hasAgentTurn(payload.messages) || hasAgentTurn(payload.input) ?
-        "agent"
-      : "user",
-  }
+  const initiator =
+    hasAgentTurn(payload.messages) || hasAgentTurn(payload.input) ?
+      "agent"
+    : "user"
+  const forwarded: Record<string, string> = {}
   for (const name of FORWARDED_HEADERS) {
     const value = c.req.header(name)
-    if (value) headers[name] = value
+    if (value) forwarded[name] = value
   }
 
-  const response = await fetch(`${copilotBaseUrl(state)}${endpoint}`, {
+  const response = await fetchCopilot(endpoint, () => ({
     method: "POST",
-    headers,
+    headers: {
+      ...copilotHeaders(state),
+      "X-Initiator": initiator,
+      ...forwarded,
+    },
     body: rawBody,
-  })
+  }))
 
   if (!response.ok) {
     throw new HTTPError(`Failed to call Copilot ${endpoint}`, response)
@@ -74,6 +100,14 @@ export const forwardToCopilot = async (
 
   const contentType = response.headers.get("content-type") ?? "application/json"
   const responseHeaders = new Headers({ "content-type": contentType })
+  for (const [name, value] of response.headers) {
+    if (
+      RESPONSE_HEADERS.has(name)
+      || RESPONSE_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix))
+    ) {
+      responseHeaders.set(name, value)
+    }
+  }
   if (payload.stream) {
     responseHeaders.set("cache-control", "no-cache")
     responseHeaders.set("x-accel-buffering", "no")

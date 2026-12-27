@@ -9,7 +9,7 @@ export default defineConfig({
 
   sourcemap: true,
   clean: true,
-  removeNodeProtocol: false,
+  nodeProtocol: false,
 
   env: {
     NODE_ENV: "production",

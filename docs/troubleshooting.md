@@ -11,12 +11,13 @@
 | `Bad Request` from `/v1/embeddings` | String `input` rejected upstream (older builds) | Update the proxy, or send `input` as an array |
 | Empty `content` and `stop_reason: max_tokens` (Gemini and other reasoning models) | Hidden reasoning used the whole token budget | Raise `max_tokens` |
 | 401 or "Failed to get Copilot token" at startup | GitHub token missing, expired or revoked | Run `auth` (Docker: `docker run -it ... copilot-api --auth`) |
+| 401 on requests after the machine slept (older builds) | The Copilot token expired while the refresh timer was paused | Update the proxy: it now refreshes on expiry and retries once on 401. If a 401 remains, the GitHub token is the cause: run `auth` |
 | Device sign-in code is rejected or expired | Codes live about 15 minutes | Run `auth` again |
 | 403 `Token endpoint is disabled` | `/token` is gated | Start with `--show-token` if you really need it |
 | 429 from the proxy | `--rate-limit` is set | Wait, or start with `--wait` |
-| `[Bun.serve]: request timed out after 10 seconds` and the client loses the reply | Older builds used Bun's 10s idle timeout while a reasoning model was still thinking | Update the proxy: it sets `idleTimeout` to 255s and sends `ping` / `: keepalive` on translated and chat streams |
-| New model missing from the list | Model list is cached at startup | Restart the proxy |
-| `/v1/messages` with Gemini returns empty text | Translation path with a reasoning model | Raise `max_tokens` |
+| `[Bun.serve]: request timed out after 10 seconds` and the client loses the reply | Older builds used Bun's 10s idle timeout while a reasoning model was still thinking | Update the proxy: it sets `idleTimeout` to 255s and sends `: keepalive` on chat streams |
+| New model missing from the list | Model list is cached for 10 minutes | Wait, or restart the proxy |
+| `/v1/messages` with Gemini returns 400 | `/v1/messages` is native passthrough only | Use `/v1/chat/completions`, or a Claude model |
 | Claude Desktop model dropdown empty | Trailing slash or `/v1` in the gateway URL, or `/v1/models` unreachable | Use the bare origin; or add `inferenceModels` ([clients.md](clients.md)) |
 | Claude Desktop will not connect to `http://localhost` | It may require HTTPS (unverified) | Put a TLS front in front of the proxy |
 | Dashboard shows "Could not load data" | Proxy not reachable from the browser, or Copilot token failed | Check the proxy log; open `/usage` directly |
@@ -25,8 +26,8 @@
 ## Collecting diagnostics
 
 ```sh
-node dist/main.js debug                     # environment and token file info
-node dist/main.js start --verbose           # debug logging (logs request payloads)
+node dist/main.mjs debug                     # environment and token file info
+node dist/main.mjs start --verbose           # debug logging (logs request payloads)
 curl http://localhost:4141/v1/models        # what the proxy believes is available
 curl http://localhost:4141/usage            # quota and entitlement
 docker logs <container>

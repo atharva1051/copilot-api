@@ -62,24 +62,16 @@ const routingDiagram = `
   <rect x="470" y="20" width="200" height="62" rx="8" fill="#dafbe1" stroke="#4ac26b"/>
   <text x="570" y="44" text-anchor="middle" class="t-bold">Yes: native passthrough</text><text x="570" y="62" text-anchor="middle" class="t-small">forward body unchanged,</text><text x="570" y="75" text-anchor="middle" class="t-small">stream SSE straight back</text>
 
-  <polygon points="570,120 690,170 570,220 450,170" fill="#fff8c5" stroke="#eac54f"/>
-  <text x="570" y="166" text-anchor="middle">No: is it</text><text x="570" y="182" text-anchor="middle">/v1/messages?</text>
 
-  <rect x="740" y="120" width="170" height="100" rx="8" fill="#ddf4ff" stroke="#54aeff"/>
-  <text x="825" y="144" text-anchor="middle" class="t-bold">Yes: translate</text><text x="825" y="162" text-anchor="middle" class="t-small">Anthropic &#8594; OpenAI chat,</text><text x="825" y="176" text-anchor="middle" class="t-small">call /chat/completions,</text><text x="825" y="190" text-anchor="middle" class="t-small">translate reply back</text><text x="825" y="208" text-anchor="middle" class="t-small">(Gemini, Kimi, Azure)</text>
 
   <rect x="470" y="260" width="440" height="56" rx="8" fill="#ffebe9" stroke="#ff8182"/>
   <text x="690" y="284" text-anchor="middle" class="t-bold">No: 400 with a clear message</text><text x="690" y="302" text-anchor="middle" class="t-small">e.g. "Model X does not support /chat/completions. Supported endpoints: /responses"</text>
 
   <line x1="160" y1="158" x2="168" y2="158" stroke="#57606a" stroke-width="1.5" marker-end="url(#arr2)"/>
   <line x1="350" y1="130" x2="468" y2="60" stroke="#1a7f37" stroke-width="1.5" marker-end="url(#arr2)"/>
-  <line x1="410" y1="158" x2="448" y2="168" stroke="#57606a" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="380" y1="196" x2="468" y2="270" stroke="#57606a" stroke-width="1.5" marker-end="url(#arr2)"/>
   <text x="418" y="104" class="t-small">yes</text>
-  <text x="424" y="150" class="t-small">no</text>
-  <line x1="690" y1="170" x2="738" y2="170" stroke="#57606a" stroke-width="1.5" marker-end="url(#arr2)"/>
-  <text x="708" y="162" class="t-small">yes</text>
-  <line x1="570" y1="220" x2="620" y2="258" stroke="#cf222e" stroke-width="1.5" marker-end="url(#arr2)"/>
-  <text x="604" y="238" class="t-small">no</text>
+  <text x="420" y="236" class="t-small">no</text>
 </svg>`
 
 const authDiagram = `
@@ -148,9 +140,11 @@ export const dashboardBody = `
         <tbody>
           <tr><td>Claude (Anthropic)</td><td class="mono">/v1/messages</td><td class="mono">/v1/messages (native), /v1/chat/completions</td></tr>
           <tr><td>GPT-5 / GPT-6, Grok, Mai</td><td class="mono">/responses</td><td class="mono">/v1/responses (native)</td></tr>
-          <tr><td>Gemini, Kimi</td><td class="mono">/chat/completions</td><td class="mono">/v1/chat/completions, /v1/messages (translated)</td></tr>
-          <tr><td>Azure OpenAI (gpt-4o, gpt-4.1, gpt-4, gpt-3.5)</td><td class="mono">/chat/completions (not declared; inferred from capability type)</td><td class="mono">/v1/chat/completions, /v1/messages (translated)</td></tr>
+          <tr><td>Gemini, Kimi</td><td class="mono">/chat/completions</td><td class="mono">/v1/chat/completions only</td></tr>
+          <tr><td>Azure OpenAI (gpt-4o, gpt-4.1, gpt-4, gpt-3.5)</td><td class="mono">/chat/completions (not declared; inferred from capability type)</td><td class="mono">/v1/chat/completions only</td></tr>
           <tr><td>gpt-6-luna-decisions</td><td class="mono">/v1/decisions</td><td class="mono">/v1/decisions</td></tr>
+          <tr><td>gpt-image-2.5-flare</td><td class="mono">/v1/images/generations, /v1/images/edits</td><td class="mono">/v1/images/generations, /v1/images/edits (raw passthrough)</td></tr>
+          <tr><td>microsoft-decision-1-1</td><td class="mono">/v1/systemone</td><td class="mono">/v1/systemone (raw passthrough)</td></tr>
           <tr><td>text-embedding-*</td><td class="mono">/embeddings</td><td class="mono">/v1/embeddings</td></tr>
         </tbody>
       </table>
@@ -159,10 +153,11 @@ export const dashboardBody = `
       <table class="tbl">
         <thead><tr><th>Endpoint</th><th>Behavior to know about</th></tr></thead>
         <tbody>
-          <tr><td class="mono">/v1/messages</td><td>Claude models are forwarded natively, including streaming, tool use and the <code>copilot_usage</code> block. Other models are translated to chat completions and back. <code>anthropic-version</code> and <code>anthropic-beta</code> headers are forwarded.</td></tr>
+          <tr><td class="mono">/v1/messages</td><td>Claude models are forwarded natively, including streaming, tool use and the <code>copilot_usage</code> block. Other models get a 400 (no translation layer); use <code>/v1/chat/completions</code>. <code>anthropic-version</code> and <code>anthropic-beta</code> headers are forwarded.</td></tr>
           <tr><td class="mono">/v1/responses</td><td>Native passthrough only. Models without <code>/responses</code> support get a 400 from the proxy. WebSocket <code>/responses</code> is not supported.</td></tr>
           <tr><td class="mono">/v1/chat/completions</td><td>Returns a 400 naming the right endpoint when the model does not support it (for example GPT-6 models only support <code>/responses</code>).</td></tr>
           <tr><td class="mono">/v1/decisions</td><td>Requires a <code>questions</code> array. The OpenAI model name <code>gpt-6-luna</code> is mapped to the Copilot id <code>gpt-6-luna-decisions</code>. Output tokens are not charged.</td></tr>
+          <tr><td class="mono">/v1/images/*, /v1/systemone</td><td>Body and content type are forwarded unchanged (multipart works for edits). No translation or payload validation.</td></tr>
           <tr><td class="mono">/v1/embeddings</td><td>The upstream only accepts <code>input</code> as an array. A string is wrapped into an array by the proxy.</td></tr>
           <tr><td class="mono">/token</td><td>Disabled (403) unless the server was started with <code>--show-token</code>.</td></tr>
           <tr><td class="mono">/openapi.yaml</td><td>OpenAPI description of this proxy's own API.</td></tr>
@@ -181,6 +176,7 @@ export const dashboardBody = `
           <tr><td>"Bad Request" from embeddings (older builds)</td><td>String <code>input</code> rejected upstream.</td><td>Update the proxy; or send <code>input</code> as an array.</td></tr>
           <tr><td>Empty text and <code>stop_reason: max_tokens</code> (Gemini)</td><td>Hidden reasoning used the whole token budget.</td><td>Raise <code>max_tokens</code>.</td></tr>
           <tr><td>401 or "Failed to get Copilot token"</td><td>GitHub token missing, expired or revoked.</td><td>Re-run <code>auth</code> (Docker: <code>docker run -it ... copilot-api --auth</code>).</td></tr>
+          <tr><td>401 on requests after the machine slept (older builds)</td><td>The Copilot token expired while the refresh timer was paused.</td><td>Update the proxy: it now refreshes on expiry and retries once on 401. If a 401 remains, re-run <code>auth</code>.</td></tr>
           <tr><td>403 from <code>/token</code></td><td>Token endpoint is intentionally disabled.</td><td>Start with <code>--show-token</code> only if you really need it.</td></tr>
           <tr><td>Claude Desktop model list is empty</td><td>Trailing slash or <code>/v1</code> in the gateway URL, or <code>/v1/models</code> unreachable.</td><td>Use the bare origin; or add <code>inferenceModels</code> (Connect Clients tab).</td></tr>
           <tr><td>Claude Desktop will not connect</td><td>It may require HTTPS for the gateway.</td><td>Put a TLS front (tunnel or reverse proxy) in front of the proxy.</td></tr>

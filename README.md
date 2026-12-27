@@ -7,7 +7,7 @@ Use GitHub Copilot from any tool that speaks the **OpenAI** or **Anthropic** API
 ## ✨ What it does
 
 - 🔌 **OpenAI and Anthropic compatible** API in front of Copilot: chat completions, messages, responses, decisions, embeddings and models.
-- 🎯 **Routes by model.** Each model declares the Copilot endpoints it supports. Claude goes to `/v1/messages` and GPT-5/6 goes to `/responses`, both as native passthrough. Other models fall back to translation.
+- 🎯 **Routes by model.** Each model declares the Copilot endpoints it supports. Claude goes to `/v1/messages` and GPT-5/6 goes to `/responses`, both as native passthrough. There is no translation layer: other models use `/v1/chat/completions`.
 - 🖥️ **Web dashboard** with quota, a searchable model list, an API reference with a **Try it** button, client setup guides, and docs with diagrams.
 - 📜 **OpenAPI spec** of the proxy at `/openapi.yaml`.
 - 🐳 **Docker image** with token persistence.
@@ -32,7 +32,7 @@ git clone https://<host>/<org>/copilot-api-ghe.git
 cd copilot-api-ghe
 npm install
 npm run build
-node dist/main.js start
+node dist/main.mjs start
 ```
 
 On first run it prints a code and a URL (for example `https://company.ghe.com/login/device`). Choose the host with `-h`/`--host`, e.g. `start -h company.ghe.com`; the default is `github.com`. Open it, enter the code and approve. The proxy then listens on `http://localhost:4141`.
@@ -47,7 +47,7 @@ On first run it prints a code and a URL (for example `https://company.ghe.com/lo
 | --- | --- |
 | Claude | `POST /v1/messages` (native passthrough) |
 | GPT-5 / GPT-6, Grok, Mai | `POST /v1/responses` (native passthrough) |
-| Gemini, Kimi, Azure OpenAI (`gpt-4o`, `gpt-4.1`, ...) | `POST /v1/chat/completions` (`/v1/messages` is translated) |
+| Gemini, Kimi, Azure OpenAI (`gpt-4o`, `gpt-4.1`, ...) | `POST /v1/chat/completions` (`/v1/messages` returns 400) |
 | `gpt-6-luna` | `POST /v1/decisions` (typed predicate, choice and score answers) |
 | `text-embedding-*` | `POST /v1/embeddings` |
 
@@ -60,7 +60,7 @@ The dashboard **Connect Clients** tab generates all of these with your real URL 
 **Claude Code.** Let the proxy build the command:
 
 ```sh
-node dist/main.js start --claude-code
+node dist/main.mjs start --claude-code
 ```
 
 or add this to `.claude/settings.json`:
@@ -174,7 +174,7 @@ Everything is in [`docs/`](docs/README.md):
 | --- | --- |
 | `Model X does not support /chat/completions. Supported endpoints: ...` | Call the endpoint named in the message (GPT-5/6 and Grok: `/v1/responses`, Claude: `/v1/messages`) |
 | Empty text and `stop_reason: max_tokens` | Reasoning models (Gemini) used the whole budget: raise `max_tokens` |
-| 401, or "Failed to get Copilot token" | Sign in again: `node dist/main.js auth` (Docker: `... copilot-api --auth`) |
+| 401, or "Failed to get Copilot token" | Sign in again: `node dist/main.mjs auth` (Docker: `... copilot-api --auth`) |
 | A new model is missing | The list is cached at startup: restart the proxy |
 | Claude Desktop model list is empty | Use the bare origin as the gateway URL, or add `inferenceModels` ([docs/clients.md](docs/clients.md#claude-desktop)) |
 

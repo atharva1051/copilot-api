@@ -1,112 +1,47 @@
 import type { Context } from "hono"
 
 import consola from "consola"
-import { streamSSE } from "hono/streaming"
 
 import { awaitApproval } from "~/lib/approval"
-import { startKeepAlive } from "~/lib/keepalive"
 import { checkRateLimit } from "~/lib/rate-limit"
 import { state } from "~/lib/state"
 import {
-  createChatCompletions,
-  type ChatCompletionChunk,
-  type ChatCompletionResponse,
-} from "~/services/copilot/create-chat-completions"
-import {
   forwardToCopilot,
   modelSupportsEndpoint,
+  resolveClaudeModelId,
+  unsupportedEndpointHint,
 } from "~/services/copilot/passthrough"
 
-import {
-  type AnthropicMessagesPayload,
-  type AnthropicStreamState,
-} from "./anthropic-types"
-import {
-  translateToAnthropic,
-  translateToOpenAI,
-} from "./non-stream-translation"
-import { translateChunkToAnthropicEvents } from "./stream-translation"
+import { type AnthropicMessagesPayload } from "./anthropic-types"
 
 export async function handleCompletion(c: Context) {
   await checkRateLimit(state)
 
-  const rawBody = await c.req.text()
-  const anthropicPayload = JSON.parse(rawBody) as AnthropicMessagesPayload
-  consola.debug("Anthropic request payload:", JSON.stringify(anthropicPayload))
+  const payload = await c.req.json<AnthropicMessagesPayload>()
+  consola.debug("Anthropic request payload:", JSON.stringify(payload))
 
-  if (modelSupportsEndpoint(anthropicPayload.model, "/v1/messages")) {
-    if (state.manualApprove) {
-      await awaitApproval()
-    }
-    return await forwardToCopilot(c, "/v1/messages", rawBody)
+  const model = resolveClaudeModelId(payload.model)
+  if (!modelSupportsEndpoint(model, "/v1/messages")) {
+    return c.json(
+      {
+        type: "error",
+        error: {
+          type: "invalid_request_error",
+          message:
+            unsupportedEndpointHint(model, "/v1/messages")
+            ?? `Model ${payload.model} is not available via /v1/messages. Pick a Claude model from /v1/models, or use /v1/chat/completions.`,
+        },
+      },
+      400,
+    )
   }
-
-  const openAIPayload = translateToOpenAI(anthropicPayload)
-  consola.debug(
-    "Translated OpenAI request payload:",
-    JSON.stringify(openAIPayload),
-  )
 
   if (state.manualApprove) {
     await awaitApproval()
   }
-
-  const response = await createChatCompletions(openAIPayload)
-
-  if (isNonStreaming(response)) {
-    consola.debug(
-      "Non-streaming response from Copilot:",
-      JSON.stringify(response).slice(-400),
-    )
-    const anthropicResponse = translateToAnthropic(response)
-    consola.debug(
-      "Translated Anthropic response:",
-      JSON.stringify(anthropicResponse),
-    )
-    return c.json(anthropicResponse)
-  }
-
-  consola.debug("Streaming response from Copilot")
-  return streamSSE(c, async (stream) => {
-    const streamState: AnthropicStreamState = {
-      messageStartSent: false,
-      contentBlockIndex: 0,
-      contentBlockOpen: false,
-      toolCalls: {},
-    }
-
-    const stopKeepAlive = startKeepAlive(() =>
-      stream.writeSSE({ event: "ping", data: '{"type":"ping"}' }),
-    )
-
-    try {
-      for await (const rawEvent of response) {
-        consola.debug("Copilot raw stream event:", JSON.stringify(rawEvent))
-        if (rawEvent.data === "[DONE]") {
-          break
-        }
-
-        if (!rawEvent.data) {
-          continue
-        }
-
-        const chunk = JSON.parse(rawEvent.data) as ChatCompletionChunk
-        const events = translateChunkToAnthropicEvents(chunk, streamState)
-
-        for (const event of events) {
-          consola.debug("Translated Anthropic event:", JSON.stringify(event))
-          await stream.writeSSE({
-            event: event.type,
-            data: JSON.stringify(event),
-          })
-        }
-      }
-    } finally {
-      stopKeepAlive()
-    }
-  })
+  return await forwardToCopilot(
+    c,
+    "/v1/messages",
+    JSON.stringify({ ...payload, model }),
+  )
 }
-
-const isNonStreaming = (
-  response: Awaited<ReturnType<typeof createChatCompletions>>,
-): response is ChatCompletionResponse => Object.hasOwn(response, "choices")

@@ -20,7 +20,7 @@ Replace `http://localhost:4141` with your proxy URL. The API key is never checke
 }
 ```
 
-Put it in `.claude/settings.json`. Or run `node dist/main.js start --claude-code` to pick models interactively and copy a ready-to-run command.
+Put it in `.claude/settings.json`. Or run `node dist/main.mjs start --claude-code` to pick models interactively and copy a ready-to-run command.
 
 ## Claude Desktop
 
@@ -52,7 +52,7 @@ Desktop appends `/v1/messages` and `/v1/models` itself. If the model dropdown st
 Limits and caveats:
 
 - Gateway mode runs **local sessions only**. Claude Cowork and Remote Control are not covered; claude.ai in the browser is unaffected.
-- `/v1/models` returns every Copilot model, including GPT and Gemini. Desktop speaks the Anthropic protocol, so use the Claude models (the `inferenceModels` list above restricts the dropdown).
+- `/v1/models` called by an Anthropic client (it sends `anthropic-version`) lists only models that support `/v1/messages`, so the dropdown shows Claude models. `/v1/messages` is native passthrough only: a non-Claude model gets a 400. Use `/v1/chat/completions` for those.
 - **Unverified**: Desktop may require HTTPS for the gateway. If it refuses a plain `http://localhost` URL, put a TLS front (tunnel or reverse proxy) in front of the proxy.
 - References: [Anthropic gateway docs](https://code.claude.com/docs/en/llm-gateway-connect), [third-party setup guide](https://docs.qcode.cc/en/docs/ide/claude-desktop).
 

@@ -38,10 +38,56 @@ export const getAccountTypeFromCopilotToken = (
   return "individual"
 }
 
+/** Refresh this long before the token actually expires. */
+const EXPIRY_MARGIN_MS = 60_000
+
+let refreshInFlight: Promise<number> | undefined
+
+/**
+ * Fetches a new Copilot token and stores it in the state.
+ * Concurrent callers share one upstream request.
+ * Resolves to `refresh_in`, the number of seconds until the next refresh.
+ */
+export const refreshCopilotToken = (): Promise<number> => {
+  refreshInFlight ??= (async () => {
+    try {
+      const { token, expires_at, refresh_in, endpoints } =
+        await getCopilotToken()
+      state.copilotToken = token
+      state.copilotApiBaseUrl = endpoints?.api
+      state.copilotTokenExpiresAt =
+        expires_at ? expires_at * 1000 : Date.now() + refresh_in * 1000
+      consola.debug("Copilot token refreshed")
+      if (state.showToken) {
+        consola.info("Copilot token:", token)
+      }
+      return refresh_in
+    } finally {
+      refreshInFlight = undefined
+    }
+  })()
+  return refreshInFlight
+}
+
+export const isCopilotTokenStale = (now: number = Date.now()): boolean =>
+  state.copilotTokenExpiresAt !== undefined
+  && now >= state.copilotTokenExpiresAt - EXPIRY_MARGIN_MS
+
+/**
+ * Refreshes the Copilot token when it is expired or about to expire.
+ * The refresh timer does not run while the machine sleeps, so the token can
+ * be stale on the first request after wake-up.
+ */
+export const ensureFreshCopilotToken = async (): Promise<void> => {
+  if (isCopilotTokenStale()) {
+    consola.info("Copilot token is stale, refreshing before the request")
+    await refreshCopilotToken()
+  }
+}
+
 export const setupCopilotToken = async () => {
-  const { token, refresh_in, endpoints } = await getCopilotToken()
-  state.copilotToken = token
-  state.copilotApiBaseUrl = endpoints?.api
+  const refreshIn = await refreshCopilotToken()
+  const token = state.copilotToken ?? ""
 
   if (state.accountType === "individual") {
     const detectedAccountType = getAccountTypeFromCopilotToken(token)
@@ -54,27 +100,15 @@ export const setupCopilotToken = async () => {
     }
   }
 
-  // Display the Copilot token to the screen
   consola.debug("GitHub Copilot Token fetched successfully!")
-  if (state.showToken) {
-    consola.info("Copilot token:", token)
-  }
 
-  const refreshInterval = (refresh_in - 60) * 1000
-  setInterval(async () => {
-    consola.debug("Refreshing Copilot token")
-    try {
-      const { token, endpoints } = await getCopilotToken()
-      state.copilotToken = token
-      state.copilotApiBaseUrl = endpoints?.api
-      consola.debug("Copilot token refreshed")
-      if (state.showToken) {
-        consola.info("Refreshed Copilot token:", token)
-      }
-    } catch (error) {
+  const refreshInterval = Math.max(refreshIn * 1000 - EXPIRY_MARGIN_MS, 60_000)
+  setInterval(() => {
+    // A failed refresh (for example no network right after wake-up) must not
+    // crash the process: the next request refreshes on demand.
+    refreshCopilotToken().catch((error: unknown) => {
       consola.error("Failed to refresh Copilot token:", error)
-      throw error
-    }
+    })
   }, refreshInterval)
 }
 

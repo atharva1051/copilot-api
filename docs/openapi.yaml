@@ -41,8 +41,8 @@ paths:
       summary: Anthropic Messages
       description: |
         Models whose `supported_endpoints` include `/v1/messages` (Claude) are forwarded natively, including
-        streaming, tool use and the extra `copilot_usage` block. All other models are translated to chat completions
-        and the response is translated back. `anthropic-version` and `anthropic-beta` headers are forwarded.
+        streaming, tool use and the extra `copilot_usage` block. There is no translation layer: other models get a 400
+        (`invalid_request_error`); use `/v1/chat/completions` for them. `anthropic-version` and `anthropic-beta` headers are forwarded.
       requestBody:
         required: true
         content:
@@ -81,6 +81,47 @@ paths:
             schema: { $ref: "#/components/schemas/ResponsesRequest" }
       responses:
         "200": { description: "OpenAI response object, or an SSE stream" }
+        "400": { $ref: "#/components/responses/Error" }
+  /v1/systemone:
+    post:
+      tags: [inference]
+      summary: System One decisions (raw passthrough)
+      description: Forwards the body unchanged to the Copilot `/v1/systemone` endpoint (model `microsoft-decision-1-1`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Upstream response }
+        "400": { $ref: "#/components/responses/Error" }
+  /v1/images/generations:
+    post:
+      tags: [inference]
+      summary: Image generation (raw passthrough)
+      description: Forwards the body unchanged to the Copilot `/v1/images/generations` endpoint (model `gpt-image-2.5-flare`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Upstream response }
+        "400": { $ref: "#/components/responses/Error" }
+  /v1/images/edits:
+    post:
+      tags: [inference]
+      summary: Image edits (raw passthrough)
+      description: Forwards the body and content type unchanged (JSON or multipart) to the Copilot `/v1/images/edits` endpoint.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+          multipart/form-data:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Upstream response }
         "400": { $ref: "#/components/responses/Error" }
   /v1/decisions:
     post:

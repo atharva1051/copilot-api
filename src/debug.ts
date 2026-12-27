@@ -5,7 +5,7 @@ import consola from "consola"
 import fs from "node:fs/promises"
 import os from "node:os"
 
-import { applyHost, hostArg } from "./lib/host"
+import { hostArg, setupHost } from "./lib/host"
 import { PATHS, githubTokenPath } from "./lib/paths"
 import { state } from "./lib/state"
 
@@ -101,7 +101,7 @@ function printDebugInfoJson(info: DebugInfo): void {
 }
 
 export async function runDebug(options: RunDebugOptions): Promise<void> {
-  applyHost(options.host)
+  await setupHost(options.host, { prompt: false })
   const debugInfo = await getDebugInfo()
 
   if (options.json) {

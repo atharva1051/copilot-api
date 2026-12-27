@@ -7,10 +7,10 @@ git clone https://<host>/<org>/copilot-api-ghe.git
 cd copilot-api-ghe
 npm install
 npm run build
-node dist/main.js start
+node dist/main.mjs start
 ```
 
-Pick the GitHub host with `--host` / `-h` (or `GITHUB_HOST`), for example `start -h company.ghe.com`. First run starts the GitHub device sign-in for that host: open the printed URL, enter the code, approve. The proxy then listens on `http://localhost:4141` and the dashboard is at `/dashboard`.
+Pick the GitHub host with `--host` / `-h` (or `GITHUB_HOST`), for example `start -h company.ghe.com`. With neither set, an interactive terminal is asked "GitHub.com or GitHub Enterprise" (and then for the domain); the choice is remembered in `~/.local/share/copilot-api/last_host`. First run starts the GitHub device sign-in for that host: open the printed URL, enter the code, approve. The proxy then listens on `http://localhost:4141` and the dashboard is at `/dashboard`.
 
 ## Commands and flags
 
@@ -25,7 +25,7 @@ Pick the GitHub host with `--host` / `-h` (or `GITHUB_HOST`), for example `start
 
 | Flag | Default | Purpose |
 | --- | --- | --- |
-| `--host`, `-h` | `$GITHUB_HOST` or `github.com` | GitHub host: `github.com`, `<name>.ghe.com` or a GitHub Enterprise Server host. URLs are accepted. Also available on `auth`, `check-usage` and `debug` |
+| `--host`, `-h` | `$GITHUB_HOST`, last used host, interactive prompt (TTY), else `github.com` | GitHub host: `github.com`, `<name>.ghe.com` or a GitHub Enterprise Server host. URLs are accepted. Also available on `auth`, `check-usage` and `debug` |
 | `--port`, `-p` | `4141` | Port to listen on |
 | `--verbose`, `-v` | off | Debug logging |
 | `--account-type`, `-a` | `individual` | `individual`, `business` or `enterprise` (used only when the Copilot token response has no API base URL; for GHE the base URL comes from the token) |
@@ -72,7 +72,9 @@ docker run -d --name copilot-api -p 4141:4141 \
 | Item | Location | Lifetime |
 | --- | --- | --- |
 | GitHub token | `~/.local/share/copilot-api/github_token.<host>` (mode 600, one per host; the old unsuffixed `github_token` is no longer read, so sign in again once) | Long-lived until revoked |
-| Copilot token | memory only | Short-lived; refreshed automatically `refresh_in - 60` seconds after each fetch |
+| Copilot token | memory only | Short-lived; refreshed on a timer (`refresh_in - 60` seconds), before a request when it is within 60 seconds of expiry, and once more when Copilot answers 401 |
+
+The timer does not run while the machine sleeps, so the first request after wake-up refreshes the token on demand. A failed timer refresh (for example no network yet) is logged and does not stop the proxy.
 
 To sign in again: run `auth` (or delete the token file). To revoke access: remove the OAuth app authorization in your GitHub settings.
 

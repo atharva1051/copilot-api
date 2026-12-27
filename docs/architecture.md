@@ -50,9 +50,9 @@ flowchart LR
 | Routes | `src/server.ts`, `src/routes/*` | One module per endpoint family |
 | Guard | `src/lib/rate-limit.ts`, `src/lib/approval.ts` | `--rate-limit`, `--wait`, `--manual` |
 | Router | `src/services/copilot/passthrough.ts` | `modelSupportsEndpoint`, `forwardToCopilot`, `unsupportedEndpointHint` |
-| Translation | `src/routes/messages/*` | Anthropic to OpenAI and back (fallback only) |
+| Messages | `src/routes/messages/*` | `/v1/messages` passthrough and `count_tokens` (no translation layer) |
 | Model cache | `src/lib/utils.ts` (`cacheModels`), `src/services/copilot/get-models.ts` | Loaded at startup, used for routing |
-| Tokens | `src/lib/token.ts`, `src/services/github/*` | Device sign-in, Copilot token exchange and refresh |
+| Tokens | `src/lib/token.ts`, `src/services/github/*`, `src/services/copilot/fetch-copilot.ts` | Device sign-in, Copilot token exchange, refresh on a timer, on expiry and on 401 |
 | Dashboard | `src/routes/dashboard.ts`, `src/routes/dashboard/*` | Static page; data from `/usage` and `/v1/models` |
 
 ## Authentication chain
@@ -85,7 +85,7 @@ sequenceDiagram
 ```
 
 - The GitHub token is long-lived and stored in the token file (a mounted volume in Docker).
-- The Copilot token is short-lived. `setupCopilotToken` refreshes it on a timer. The upstream base URL comes from the token response (`endpoints.api`), which is why it works for `*.ghe.com`.
+- The Copilot token is short-lived. `setupCopilotToken` refreshes it on a timer. `fetchCopilot` (`src/services/copilot/fetch-copilot.ts`) also refreshes it before a request when it is about to expire (for example after the machine slept) and retries once after an upstream 401. The upstream base URL comes from the token response (`endpoints.api`), which is why it works for `*.ghe.com`.
 - Clients never see either token. The proxy does **not** authenticate its own callers.
 
 ## Request flow: routing
@@ -94,9 +94,7 @@ sequenceDiagram
 flowchart TD
   R["Request<br/>POST /v1/... {model}"] --> Q{"Model supports<br/>this endpoint?"}
   Q -- yes --> P["Native passthrough<br/>forward body unchanged<br/>stream SSE straight back"]
-  Q -- no --> M{"Is it /v1/messages?"}
-  M -- yes --> T["Translate Anthropic to OpenAI chat<br/>call /chat/completions<br/>translate reply (and stream) back"]
-  M -- no --> E["400 with a clear message<br/>names the supported endpoints"]
+  Q -- no --> E["400 with a clear message<br/>names the supported endpoints"]
 ```
 
 Details and the full model table are in [models-and-routing.md](models-and-routing.md).
@@ -115,20 +113,9 @@ sequenceDiagram
   P-->>Cl: same bytes
 ```
 
-## Request flow: non-Claude via /v1/messages (translated)
+## Request flow: non-Claude via /v1/messages
 
-```mermaid
-sequenceDiagram
-  participant Cl as Anthropic client
-  participant P as Proxy
-  participant C as Copilot API
-  Cl->>P: POST /v1/messages {model: gemini-...}
-  P->>P: translateToOpenAI (messages, tools, system)
-  P->>C: POST /chat/completions
-  C-->>P: chat completion or chunks
-  P->>P: translateToAnthropic / translateChunkToAnthropicEvents
-  P-->>Cl: Anthropic message or SSE events
-```
+There is no translation layer. A model without `/v1/messages` in `supported_endpoints` (Gemini, Kimi, Azure OpenAI) gets a 400 `invalid_request_error` in Anthropic's error shape. Use `/v1/chat/completions` for those models.
 
 ## Dashboard data flow
 

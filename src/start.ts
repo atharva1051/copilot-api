@@ -6,7 +6,7 @@ import consola from "consola"
 import { serve, type ServerHandler } from "srvx"
 import invariant from "tiny-invariant"
 
-import { applyHost, hostArg } from "./lib/host"
+import { hostArg, setupHost } from "./lib/host"
 import { ensurePaths } from "./lib/paths"
 import { initProxyFromEnv } from "./lib/proxy"
 import { generateEnvScript } from "./lib/shell"
@@ -39,7 +39,7 @@ export async function runServer(options: RunServerOptions): Promise<void> {
     consola.info("Verbose logging enabled")
   }
 
-  const { host } = applyHost(options.host)
+  const { host } = await setupHost(options.host)
   consola.info(`Using GitHub host ${host}`)
 
   state.accountType = options.accountType
@@ -194,7 +194,6 @@ export const start = defineCommand({
   run({ args }) {
     const rateLimitRaw = args["rate-limit"]
     const rateLimit =
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       rateLimitRaw === undefined ? undefined : Number.parseInt(rateLimitRaw, 10)
 
     return runServer({
